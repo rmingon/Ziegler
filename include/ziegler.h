@@ -2,6 +2,7 @@
 #define ZIEGLER_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,16 +37,17 @@ typedef struct {
     float timeout;
     float ku, tu;
 
-    float time, last_switch;
+    uint32_t ticks, last_switch;
+    uint32_t sum_period, shortest, longest;
     float min, max;
-    float sum_amp, sum_period;
-    int cycles;
+    float sum_amp;
+    int cycles, state;
     bool high;
 } zg_tune;
 
-void zg_tune_start(zg_tune *t, float sp, float center, float step, float hyst);
+void zg_tune_start(zg_tune *t, float sp, float center, float step, float hyst, float timeout);
 int zg_tune_update(zg_tune *t, float pv, float dt, float *out);
-void zg_tune_apply(const zg_tune *t, zg_rule rule, zg_pid *pid);
+bool zg_tune_apply(const zg_tune *t, zg_rule rule, zg_pid *pid);
 
 #ifdef __cplusplus
 }

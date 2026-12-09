@@ -27,25 +27,19 @@ float zg_pid_update(zg_pid *pid, float sp, float pv, float dt)
     }
 
     // derivative on measurement, no kick on setpoint change
-    float d = (pid->last_pv - pv) / dt;
-    pid->last_pv = pv;
-    pid->d += (d - pid->d) * dt / (pid->d_filter + dt);
-
-    float i = pid->integral + pid->ki * err * dt;
-    float out = pid->kp * err + i + pid->kd * pid->d;
-
-    if (out > pid->out_max) {
-        out = pid->out_max;
-        if (err < 0)
-            pid->integral = i;
-    } else if (out < pid->out_min) {
-        out = pid->out_min;
-        if (err > 0)
-            pid->integral = i;
-    } else {
-        pid->integral = i;
+    if (dt > 0) {
+        float d = (pid->last_pv - pv) / dt;
+        pid->last_pv = pv;
+        pid->d += (d - pid->d) * dt / (pid->d_filter + dt);
     }
-    pid->integral = clamp(pid->integral, pid->out_min, pid->out_max);
 
-    return out;
+    float di = pid->ki * err * dt;
+    float out = pid->kp * err + pid->integral + di + pid->kd * pid->d;
+
+    // no integration further into saturation
+    if ((out > pid->out_max && di > 0) || (out < pid->out_min && di < 0))
+        di = 0;
+    pid->integral = clamp(pid->integral + di, pid->out_min, pid->out_max);
+
+    return clamp(out, pid->out_min, pid->out_max);
 }
