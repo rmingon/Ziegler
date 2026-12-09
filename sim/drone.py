@@ -84,7 +84,7 @@ def plot(log, marks, tune, gains):
     a.plot(log["t"], [math.degrees(x) for x in log["angle"]], color=st.TEXT, lw=1.6, label="roll")
     a.set_ylabel("roll (deg)")
     a.set_ylim(-52, 78)
-    a.legend(loc="lower right")
+    a.legend(loc="lower left")
     b.plot(log["t"], log["rate"], color=st.BLUE, lw=0.9)
     b.set_ylabel("gyro (rad/s)")
     b.set_xlabel("time (s)")

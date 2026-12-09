@@ -1,175 +1,172 @@
 import random
-from collections import deque
+
+import numpy as np
 
 import ziegler as zg
 
 DT = 0.1
 AMBIENT = 20.0
-DETUNED = (12.0, 0.5, 0.0)
+
+# 10 W resistor bolted on the end of a 10 x 10 x 120 mm stainless bar, cut in 5 mm cells
+N = 24
+C = 2.0                    # J/K per cell
+G = 0.32                   # W/K between two cells
+LOSS = 0.003               # W/K from a cell to still air
+C_RES, G_RES = 3.0, 1.0    # resistor body, thermal pad
+POWER = 10.0               # W at 100 %
+SENSOR = 2                 # thermistor 12 mm from the resistor
+LAG = 2.0                  # s
+
+SP, SP2 = 100.0, 140.0
+DETUNED = (3.0, 0.4, 0.0)
+LEARN_AT = 600             # s
+STEP_AT, FAN_AT, END = 300, 650, 1000   # s after the tune
 
 
-class Heater:
-    # heating element -> aluminium block -> thermistor, plus 2 s transport delay
+class Bar:
     def __init__(self):
-        self.th = self.tb = self.ts = AMBIENT
-        self.loss = 1.0
-        self.delay = deque([AMBIENT] * int(2 / DT))
+        self.res = self.ts = AMBIENT
+        self.T = np.full(N, AMBIENT)
+        self.fan = 1.0
 
     def step(self, power):
-        self.th += (1.8 * power - (self.th - self.tb)) / 15 * DT
-        self.tb += ((self.th - self.tb) - (self.tb - AMBIENT) * self.loss) / 120 * DT
-        self.delay.append(self.tb)
-        self.ts += (self.delay.popleft() - self.ts) / 4 * DT
+        T = self.T
+        q = G_RES * (self.res - T[0])
+        self.res += (POWER * power / 100 - q) / C_RES * DT
+        dT = -LOSS * self.fan * (T - AMBIENT)
+        flow = G * np.diff(T)
+        dT[:-1] += flow
+        dT[1:] -= flow
+        dT[0] += q
+        T += dT / C * DT
+        self.ts += (T[SENSOR] - self.ts) / LAG * DT
         return self.ts + random.gauss(0, 0.03)
 
 
-def run(rule=zg.TYREUS_LUYBEN, seed=1):
+def run(rule=zg.ZN, seed=1):
     random.seed(seed)
-    h = Heater()
+    bar = Bar()
     pid = zg.Pid(*DETUNED, 0, 100)
     tune = None
     phase = "detuned"
-    sp, u, t = 80.0, 0.0, 0.0
-    log = {k: [] for k in ("t", "temp", "sp", "power", "phase")}
+    sp, u, t = SP, 0.0, 0.0
+    log = {k: [] for k in ("t", "temp", "sp", "power", "phase", "bar")}
     marks = {}
 
-    while t < 3600:
-        temp = h.step(u)
+    while phase != "tuned" or t < marks["tuned"] + END:
+        temp = bar.step(u)
 
-        if phase == "detuned" and t >= 900:
+        if phase == "detuned" and t >= LEARN_AT:
             phase = "learning"
-            tune = zg.Tune(sp, 50, 50, 0.3, 1800)
+            tune = zg.Tune(sp, 50, 50, 0.1, 1800)
             marks["learn"] = t
         if phase == "learning":
             r, u = tune.update(temp, DT)
+            if r == zg.FAILED:
+                raise RuntimeError("tune failed")
             if r == zg.DONE:
                 tune.apply(rule, pid)
                 phase = "tuned"
                 marks["tuned"] = t
         if phase == "tuned":
-            if t - marks["tuned"] > 900:
-                sp = 120.0
-            if t - marks["tuned"] > 1500:
-                h.loss = 1.6
+            if t - marks["tuned"] > STEP_AT:
+                sp = SP2
+            if t - marks["tuned"] > FAN_AT:
+                bar.fan = 2.5
             u = pid.update(sp, temp, DT)
         if phase == "detuned":
             u = pid.update(sp, temp, DT)
 
-        for k, v in zip(log, (t, temp, sp, u, phase)):
+        for k, v in zip(log, (t, temp, sp, u, phase, np.append(bar.res, bar.T))):
             log[k].append(v)
         t += DT
 
     return log, marks, tune, pid
 
 
-def plot(log, marks, tune, pid):
+def plot(log, marks):
     import style as st
     import matplotlib.pyplot as plt
 
-    fig, (a, b) = plt.subplots(2, 1, figsize=(11, 5.6), sharex=True, height_ratios=[2.2, 1])
+    fig, (a, b) = plt.subplots(2, 1, figsize=(11, 5.2), sharex=True, height_ratios=[2.2, 1])
     t = [x / 60 for x in log["t"]]
     m = dict(log, t=t)
     for ax in (a, b):
         st.shade(ax, m, labels=ax is a)
     a.plot(t, log["sp"], "--", color=st.MUTED, lw=1.2, label="setpoint")
-    a.plot(t, log["temp"], color=st.ORANGE, lw=1.6, label="temperature")
+    a.plot(t, log["temp"], color=st.ORANGE, lw=1.6, label="thermistor")
     a.set_ylabel("°C")
+    a.set_ylim(15, 155)
     a.legend(loc="lower right")
-    a.annotate("setpoint 80 → 120 °C", (marks["tuned"] / 60 + 15, 120), (marks["tuned"] / 60 + 5, 140),
-               color=st.MUTED, arrowprops=dict(arrowstyle="->", color=st.MUTED))
-    a.annotate("+60 % heat loss", (marks["tuned"] / 60 + 25, 116), (marks["tuned"] / 60 + 29, 95),
-               color=st.MUTED, arrowprops=dict(arrowstyle="->", color=st.MUTED))
-    a.set_ylim(15, 150)
+    fan = (marks["tuned"] + FAN_AT) / 60
+    a.annotate("fan on", (fan + 0.3, SP2 - 3), (fan + 1.5, SP2 - 22), color=st.MUTED,
+               arrowprops=dict(arrowstyle="->", color=st.MUTED))
     b.plot(t, log["power"], color=st.BLUE, lw=0.8)
-    b.set_ylabel("heater %")
+    b.set_ylabel("power %")
     b.set_xlabel("time (min)")
     b.set_xlim(0, t[-1])
-    kp, ki, kd = DETUNED
-    txt = (f"before   kp {kp:.1f}   ki {ki:.2f}   kd {kd:.0f}\n"
-           f"after    kp {pid.kp:.1f}    ki {pid.ki:.3f}  kd {pid.kd:.0f}\n"
-           f"Ku {tune.ku:.1f}   Tu {tune.tu:.0f} s   ({zg.NAMES[tune.rule]})")
-    a.text(0.012, 0.96, txt, transform=a.transAxes, va="top", family="monospace", fontsize=9,
-           bbox=dict(fc=st.BG, ec=st.GRID, boxstyle="round,pad=0.5"))
-    fig.suptitle("Heater: detuned PID, relay experiment, retuned PID", x=0.01, ha="left", fontweight="bold")
     st.save(fig, "heater.png")
 
 
-def animate(log, marks, pid):
+def animate(log):
     import style as st
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
-    from matplotlib.patches import FancyBboxPatch
+    from PIL import Image
 
-    frames = []
-    k = 0
-    while k < len(log["t"]):
-        frames.append(k)
-        k += int((4 if log["phase"][k] == "learning" else 16) / DT)
+    frames = list(range(0, len(log["t"]), int(6 / DT)))
+    frames += [frames[-1]] * 30
 
-    fig = plt.figure(figsize=(9, 3.6))
-    hot = fig.add_axes([0.02, 0.08, 0.27, 0.8])
-    ax = fig.add_axes([0.36, 0.16, 0.61, 0.7])
-    hot.set_xlim(0, 1)
-    hot.set_ylim(0, 1)
-    hot.axis("off")
-    hot.set_facecolor(st.BG)
+    fig = plt.figure(figsize=(9, 3.7), dpi=80)
+    strip = fig.add_axes([0.08, 0.76, 0.82, 0.13])
+    cax = fig.add_axes([0.915, 0.76, 0.012, 0.13])
+    ax = fig.add_axes([0.08, 0.15, 0.82, 0.44])
 
-    glow = [FancyBboxPatch((0.2 - g, 0.42 - g), 0.6 + 2 * g, 0.22 + 2 * g, boxstyle="round,pad=0.03",
-                           lw=0, alpha=0.0) for g in (0.15, 0.12, 0.09, 0.06, 0.03)]
-    for p in glow:
-        hot.add_patch(p)
-    body = FancyBboxPatch((0.2, 0.42), 0.6, 0.22, boxstyle="round,pad=0.03", lw=1.5, ec=st.GRID)
-    hot.add_patch(body)
-    hot.plot([0.02, 0.17], [0.53, 0.53], color=st.MUTED, lw=3)
-    hot.plot([0.83, 0.98], [0.53, 0.53], color=st.MUTED, lw=3)
-    for x in (0.3, 0.42, 0.54, 0.66):
-        hot.plot([x, x + 0.04], [0.44, 0.62], color="black", alpha=0.25, lw=2)
-    temp_txt = hot.text(0.5, 0.86, "", ha="center", fontsize=20, fontweight="bold", family="monospace")
-    phase_txt = hot.text(0.5, 0.22, "", ha="center", fontsize=11, fontweight="bold")
-    bar_bg = hot.add_patch(FancyBboxPatch((0.2, 0.08), 0.6, 0.05, boxstyle="round,pad=0.005", fc=st.PANEL, ec=st.GRID))
-    bar = hot.add_patch(FancyBboxPatch((0.2, 0.08), 0.0, 0.05, boxstyle="round,pad=0.005", fc=st.BLUE, lw=0))
-    hot.text(0.5, 0.0, "heater power", ha="center", color=st.MUTED, fontsize=8)
+    # resistor on the left, then the bar, both on the same colour scale
+    heat = dict(aspect="auto", cmap="inferno", vmin=AMBIENT, vmax=200)
+    res = strip.imshow([[AMBIENT]], extent=(-14, -2, 0, 1), **heat)
+    bar = strip.imshow([[AMBIENT] * N], extent=(0, 120, 0, 1), **heat)
+    strip.set_xlim(-14, 120)
+    strip.set_yticks([])
+    strip.set_xticks([0, 40, 80, 120], ["0", "40", "80", "120 mm"])
+    strip.grid(False)
+    strip.set_facecolor(st.BG)
+    for side in strip.spines.values():
+        side.set_visible(False)
+    strip.text(-8, 1.25, "resistor", ha="center", color=st.MUTED)
+    strip.plot([12.5], [1.25], "v", color=st.TEXT, ms=6, clip_on=False)
+    strip.text(16, 1.25, "thermistor", va="center", color=st.MUTED)
+    fig.colorbar(bar, cax=cax, ticks=[20, 200]).set_label("°C", labelpad=-8)
 
     t = [x / 60 for x in log["t"]]
+    m = dict(log, t=t)
     ax.set_xlim(0, t[-1])
-    ax.set_ylim(15, 140)
+    ax.set_ylim(15, 155)
     ax.set_xlabel("time (min)")
-    ax.set_ylabel("°C")
+    ax.set_ylabel("thermistor °C")
     ax.plot(t, log["sp"], "--", color=st.MUTED, lw=1)
     line, = ax.plot([], [], color=st.ORANGE, lw=1.8)
-    dot, = ax.plot([], [], "o", color=st.ORANGE, ms=6)
-    m = dict(log, t=t)
-    cmap = plt.get_cmap("inferno")
+    dot, = ax.plot([], [], "o", color=st.ORANGE, ms=5)
 
     def draw(k):
-        for p in ax.patches[:]:
-            p.remove()
-        for txt in ax.texts[:]:
-            txt.remove()
-        st.shade(ax, m, until=t[k])
+        for old in ax.patches[:] + ax.texts[:]:
+            old.remove()
+        st.shade(ax, m, until=t[k], labels=True)
         line.set_data(t[:k + 1], log["temp"][:k + 1])
         dot.set_data([t[k]], [log["temp"][k]])
-        temp = log["temp"][k]
-        c = cmap(min(1.0, max(0.0, (temp - 20) / 130)) * 0.85 + 0.1)
-        body.set_facecolor(c)
-        for i, p in enumerate(glow):
-            p.set_facecolor(c)
-            p.set_alpha(max(0.0, (temp - 30) / 120) * 0.12)
-        temp_txt.set_text(f"{temp:5.1f} °C")
-        temp_txt.set_color(c if temp > 45 else st.TEXT)
-        ph = log["phase"][k]
-        phase_txt.set_text(st.LABELS[ph] + ("   x4 slower" if ph == "learning" else ""))
-        phase_txt.set_color(st.PHASES[ph])
-        bar.set_width(0.6 * log["power"][k] / 100)
-        return []
+        res.set_data([log["bar"][k][:1]])
+        bar.set_data([log["bar"][k][1:]])
+        fig.canvas.draw()
+        return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())).convert("RGB")
 
-    anim = FuncAnimation(fig, draw, frames=frames, blit=False)
+    # RGB frames, pillow picks a much better palette than from RGBA
+    imgs = [draw(k) for k in frames]
     path = st.os.path.join(st.DOCS, "heater.gif")
-    anim.save(path, writer=PillowWriter(fps=15), dpi=80)
+    imgs[0].save(path, save_all=True, append_images=imgs[1:], duration=66, loop=0)
     print(path, len(frames))
 
 
 if __name__ == "__main__":
-    log, marks, tune, pid = run(zg.ZN)
-    plot(log, marks, tune, pid)
-    animate(log, marks, pid)
+    log, marks, tune, pid = run()
+    print(marks, tune.ku, tune.tu, pid.kp, pid.ki, pid.kd)
+    plot(log, marks)
+    animate(log)

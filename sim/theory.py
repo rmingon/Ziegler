@@ -1,6 +1,10 @@
 import cmath
 import math
 
+import numpy as np
+
+import heater
+
 
 def ultimate(g, lo=1e-4, hi=1e3):
     # find the -180 deg crossing of g(jw), return ku, tu
@@ -29,14 +33,30 @@ def ultimate(g, lo=1e-4, hi=1e3):
     return 1 / abs(g(1j * w)), 2 * math.pi / w
 
 
-def heater_tf(s, loss=1.0):
-    # th' = (1.8u - th + tb)/15 ; tb' = (th - tb - loss*tb)/120 ; ts = tb e^-2s / (4s+1)
-    a11, a12 = -1 / 15, 1 / 15
-    a21, a22 = 1 / 120, -(1 + loss) / 120
-    b1 = 1.8 / 15
-    det = (s - a11) * (s - a22) - a12 * a21
-    tb = a21 * b1 / det
-    return tb * cmath.exp(-2 * s) / (4 * s + 1)
+def bar_matrix():
+    # resistor then the cells of heater.py, x' = a x
+    n = heater.N + 1
+    g = [heater.G_RES] + [heater.G] * (heater.N - 1)
+    c = [heater.C_RES] + [heater.C] * heater.N
+    a = np.zeros((n, n))
+    for i in range(n - 1):
+        a[i, i] -= g[i] / c[i]
+        a[i, i + 1] += g[i] / c[i]
+        a[i + 1, i + 1] -= g[i] / c[i + 1]
+        a[i + 1, i] += g[i] / c[i + 1]
+    for i in range(1, n):
+        a[i, i] -= heater.LOSS / heater.C
+    return a
+
+
+BAR = bar_matrix()
+
+
+def heater_tf(s):
+    b = np.zeros(len(BAR))
+    b[0] = heater.POWER / 100 / heater.C_RES
+    x = np.linalg.solve(s * np.eye(len(BAR)) - BAR, b)
+    return x[1 + heater.SENSOR] / (heater.LAG * s + 1)
 
 
 def drone_tf(s):
