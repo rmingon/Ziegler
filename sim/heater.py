@@ -5,6 +5,7 @@ import ziegler as zg
 
 DT = 0.1
 AMBIENT = 20.0
+DETUNED = (12.0, 0.5, 0.0)
 
 
 class Heater:
@@ -25,7 +26,7 @@ class Heater:
 def run(rule=zg.TYREUS_LUYBEN, seed=1):
     random.seed(seed)
     h = Heater()
-    pid = zg.Pid(12.0, 0.5, 0.0, 0, 100)
+    pid = zg.Pid(*DETUNED, 0, 100)
     tune = None
     phase = "detuned"
     sp, u, t = 80.0, 0.0, 0.0
@@ -37,7 +38,7 @@ def run(rule=zg.TYREUS_LUYBEN, seed=1):
 
         if phase == "detuned" and t >= 900:
             phase = "learning"
-            tune = zg.Tune(sp, 50, 50, 0.3)
+            tune = zg.Tune(sp, 50, 50, 0.3, 1800)
             marks["learn"] = t
         if phase == "learning":
             r, u = tune.update(temp, DT)
@@ -83,9 +84,10 @@ def plot(log, marks, tune, pid):
     b.set_ylabel("heater %")
     b.set_xlabel("time (min)")
     b.set_xlim(0, t[-1])
-    txt = (f"before   kp 12.0   ki 0.50   kd 0\n"
+    kp, ki, kd = DETUNED
+    txt = (f"before   kp {kp:.1f}   ki {ki:.2f}   kd {kd:.0f}\n"
            f"after    kp {pid.kp:.1f}    ki {pid.ki:.3f}  kd {pid.kd:.0f}\n"
-           f"Ku {tune.ku:.1f}   Tu {tune.tu:.0f} s   (Ziegler-Nichols)")
+           f"Ku {tune.ku:.1f}   Tu {tune.tu:.0f} s   ({zg.NAMES[tune.rule]})")
     a.text(0.012, 0.96, txt, transform=a.transAxes, va="top", family="monospace", fontsize=9,
            bbox=dict(fc=st.BG, ec=st.GRID, boxstyle="round,pad=0.5"))
     fig.suptitle("Heater: detuned PID, relay experiment, retuned PID", x=0.01, ha="left", fontweight="bold")

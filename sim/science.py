@@ -60,18 +60,18 @@ def relay_figure():
         for seed in range(5):
             random.seed(seed)
             q = drone.Quad()
-            tn = zg.Tune(0, 0, 0.3, r * sigma)
-            tn.timeout = 5
+            tn = zg.Tune(0, 0, 0.3, r * sigma, 5)
             u = 0.0
             while True:
                 res, u = tn.update(q.rate + random.gauss(0, sigma), drone.DT)
                 q.step(u)
                 if res != zg.RUNNING:
                     break
-            ks.append(tn.ku if res == zg.DONE else float("nan"))
-            ts.append(tn.tu if res == zg.DONE else float("nan"))
-        ku_err.append(100 * (sum(ks) / len(ks) - ku_th) / ku_th)
-        tu_err.append(100 * (sum(ts) / len(ts) - tu_th) / tu_th)
+            if res == zg.DONE:
+                ks.append(tn.ku)
+                ts.append(tn.tu)
+        ku_err.append(100 * (sum(ks) / len(ks) - ku_th) / ku_th if ks else float("nan"))
+        tu_err.append(100 * (sum(ts) / len(ts) - tu_th) / tu_th if ts else float("nan"))
 
     b.axvspan(0.4, 1.0, color=st.PHASES["detuned"], alpha=0.12, lw=0)
     b.text(0.63, 0.8, "noise\nchatter", transform=b.get_xaxis_transform(), color=st.PHASES["detuned"],
@@ -90,8 +90,7 @@ def relay_figure():
 
 
 def rules_figure():
-    names = {zg.ZN: "Ziegler-Nichols", zg.ZN_PI: "Z-N PI", zg.TYREUS_LUYBEN: "Tyreus-Luyben",
-             zg.NO_OVERSHOOT: "Z-N no overshoot"}
+    names = dict(enumerate(zg.NAMES))
     colors = {zg.ZN: st.ORANGE, zg.ZN_PI: st.BLUE, zg.TYREUS_LUYBEN: st.PHASES["tuned"],
               zg.NO_OVERSHOOT: st.PHASES["learning"]}
     fig, (a, tb) = plt.subplots(1, 2, figsize=(12, 4.2), width_ratios=[1.6, 1])

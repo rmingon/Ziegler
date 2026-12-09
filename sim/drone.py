@@ -50,7 +50,7 @@ def run(rule=zg.TYREUS_LUYBEN, seed=2):
 
         if phase == "detuned" and t > 5 and abs(gyro) < 0.5:
             phase = "learning"
-            tune = zg.Tune(0, 0, 0.3, 0.03)
+            tune = zg.Tune(0, 0, 0.3, 0.03, 5)
             marks["learn"] = t
         if phase == "learning":
             r, u = tune.update(gyro, DT)
@@ -93,7 +93,7 @@ def plot(log, marks, tune, gains):
     kp1, ki1, kd1 = gains["tuned"]
     txt = (f"rate loop\nbefore  kp {kp0:.2f}  ki {ki0:.2f}  kd {kd0:.3f}\n"
            f"after   kp {kp1:.2f}  ki {ki1:.2f}  kd {kd1:.3f}\n"
-           f"Ku {tune.ku:.2f}  Tu {tune.tu * 1000:.0f} ms  (Tyreus-Luyben)")
+           f"Ku {tune.ku:.2f}  Tu {tune.tu * 1000:.0f} ms  ({zg.NAMES[tune.rule]})")
     a.text(0.985, 0.96, txt, transform=a.transAxes, va="top", ha="right", family="monospace", fontsize=9,
            bbox=dict(fc=st.BG, ec=st.GRID, boxstyle="round,pad=0.5"))
     a.annotate("gust", (marks["tuned"] + 5.1, 2), (marks["tuned"] + 5.3, -30),
