@@ -8,7 +8,7 @@ LIB = os.path.join(ROOT, "build", "libziegler_sim.so")
 
 os.makedirs(os.path.dirname(LIB), exist_ok=True)
 subprocess.check_call([
-    "cc", "-shared", "-fPIC", "-O2", "-I", os.path.join(ROOT, "include"),
+    "cc", "-shared", "-fPIC", "-O2", "-I", os.path.join(ROOT, "src"),
     os.path.join(ROOT, "src", "pid.c"), os.path.join(ROOT, "src", "tune.c"),
     "-o", LIB, "-lm",
 ])

@@ -18,5 +18,16 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi
       - run: >
           arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
-          -std=c11 -O2 -Wall -Wextra -Wdouble-promotion -Werror -Iinclude
+          -std=c11 -O2 -Wall -Wextra -Wdouble-promotion -Werror -Isrc
           -c src/pid.c src/tune.c
+
+  arduino:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/arduino-lint-action@v2
+        with:
+          library-manager: submit
+      - uses: arduino/compile-sketches@v1
+        with:
+          fqbn: arduino:avr:uno

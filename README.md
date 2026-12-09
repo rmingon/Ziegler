@@ -42,7 +42,7 @@ void loop(float dt)
 
 `zg_tune_update` returns `ZG_FAILED` on timeout or noise chatter, with the output back at the relay center. Here the PID keeps its zero gains and the heater stays off.
 
-Works as is with CMake, and as an ESP-IDF component (drop the repo in `components/`).
+Works as is with CMake, as an ESP-IDF component (drop the repo in `components/`) and as an Arduino library (drop it in `libraries/`, then File > Examples > Ziegler > Heater). On an Uno the example takes 7 kB of flash and 336 bytes of RAM.
 
 ## How it works
 
