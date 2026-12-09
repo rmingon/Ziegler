@@ -16,7 +16,7 @@ From the describing function of the relay, $N(a) = \frac{4d}{\pi a}$, the oscill
 
 $$K_u = \frac{4d}{\pi\sqrt{a^2-\varepsilon^2}} \qquad T_u = \frac{2\pi}{\omega_u}$$
 
-where $\varepsilon$ is the relay hysteresis, needed so that sensor noise does not make it chatter. Two cycles are dropped, four are averaged.
+where $\varepsilon$ is the relay hysteresis, needed so that sensor noise does not make it chatter. Two cycles are dropped, four are averaged. If their periods differ by more than 20 %, the relay is chattering on noise and the tune fails.
 
 The gains then come from classic tables ($k_i = k_p/T_i$, $k_d = k_p T_d$):
 
@@ -70,7 +70,8 @@ bool tuning = true;
 void setup(void)
 {
     zg_pid_init(&pid, 0, 0, 0, 0, 100);
-    zg_tune_start(&tune, 80, 50, 50, 0.3f);   // setpoint, relay center, amplitude, hysteresis
+    // setpoint, relay center, amplitude, hysteresis, timeout (s)
+    zg_tune_start(&tune, 80, 50, 50, 0.3f, 1800);
 }
 
 void loop(float dt)
@@ -88,6 +89,8 @@ void loop(float dt)
     set_heater(out);
 }
 ```
+
+`zg_tune_update` returns `ZG_FAILED` on timeout or noise chatter, with the output back at the relay center. Here the PID keeps its zero gains and the heater stays off.
 
 Works as is with CMake, and as an ESP-IDF component (drop the repo in `components/`).
 
