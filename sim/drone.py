@@ -106,7 +106,6 @@ def animate(log, marks, gains):
     import numpy as np
     import style as st
     import matplotlib.pyplot as plt
-    from matplotlib.animation import FuncAnimation, PillowWriter
 
     frames = []
     k = 0
@@ -114,7 +113,7 @@ def animate(log, marks, gains):
         frames.append(k)
         k += int((0.015 if log["phase"][k] == "learning" else 0.06) / DT)
 
-    fig = plt.figure(figsize=(10, 4.6))
+    fig = plt.figure(figsize=(10, 4.6), dpi=80)
     ax3 = fig.add_axes([-0.06, -0.06, 0.58, 1.1], projection="3d")
     ax = fig.add_axes([0.54, 0.2, 0.43, 0.62])
     ax3.set_facecolor(st.BG)
@@ -185,7 +184,6 @@ def animate(log, marks, gains):
         g = gains["tuned"] if ph == "tuned" else gains["detuned"]
         gains_txt.set_text(f"kp {g[0]:.2f}  ki {g[1]:.2f}  kd {g[2]:.3f}")
         gains_txt.set_color(color)
-        return []
 
     deg = [math.degrees(x) for x in log["angle"]]
     ax.set_xlim(0, log["t"][-1])
@@ -197,10 +195,7 @@ def animate(log, marks, gains):
     dot, = ax.plot([], [], "o", color=st.TEXT, ms=5)
     gains_txt = ax.text(0.5, 1.06, "", transform=ax.transAxes, ha="center", family="monospace", fontsize=11)
 
-    anim = FuncAnimation(fig, draw, frames=frames, blit=False)
-    path = st.os.path.join(st.DOCS, "drone.gif")
-    anim.save(path, writer=PillowWriter(fps=16), dpi=80)
-    print(path, len(frames))
+    st.gif(fig, draw, frames, "drone.gif", 60)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
+from PIL import Image
 
 DOCS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs")
 os.makedirs(DOCS, exist_ok=True)
@@ -59,3 +61,15 @@ def save(fig, name):
     path = os.path.join(DOCS, name)
     fig.savefig(path, dpi=110, bbox_inches="tight")
     print(path)
+
+
+def gif(fig, draw, frames, name, ms):
+    # RGB frames, pillow picks a much better palette than from RGBA
+    imgs = []
+    for k in frames:
+        draw(k)
+        fig.canvas.draw()
+        imgs.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())).convert("RGB"))
+    path = os.path.join(DOCS, name)
+    imgs[0].save(path, save_all=True, append_images=imgs[1:], duration=ms, loop=0)
+    print(path, len(frames))

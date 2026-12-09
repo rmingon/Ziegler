@@ -111,7 +111,6 @@ def plot(log, marks):
 def animate(log):
     import style as st
     import matplotlib.pyplot as plt
-    from PIL import Image
 
     frames = list(range(0, len(log["t"]), int(6 / DT)))
     frames += [frames[-1]] * 30
@@ -155,14 +154,8 @@ def animate(log):
         dot.set_data([t[k]], [log["temp"][k]])
         res.set_data([log["bar"][k][:1]])
         bar.set_data([log["bar"][k][1:]])
-        fig.canvas.draw()
-        return Image.fromarray(np.asarray(fig.canvas.buffer_rgba())).convert("RGB")
 
-    # RGB frames, pillow picks a much better palette than from RGBA
-    imgs = [draw(k) for k in frames]
-    path = st.os.path.join(st.DOCS, "heater.gif")
-    imgs[0].save(path, save_all=True, append_images=imgs[1:], duration=66, loop=0)
-    print(path, len(frames))
+    st.gif(fig, draw, frames, "heater.gif", 66)
 
 
 if __name__ == "__main__":
